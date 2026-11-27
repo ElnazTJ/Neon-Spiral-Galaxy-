@@ -63,4 +63,4 @@ No external Python packages are required.
 
 ---
 
-Made with 💜 and Python by [Elnaz Torabi](https://github.com/ElnazTJ)
+Made with 💜 and Python
