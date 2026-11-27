@@ -10,10 +10,10 @@ import time
 
 random.seed(7)
 
-TILT = 0.45          # زاویه‌ی اولیه‌ی دید
-DENSITY = 1.0        # اگه سیستم کند بود بذار 0.6 ؛ اگه قوی بود 1.4
-FORM_TIME = 7.0      # مدت شکل‌گیری کهکشان (ثانیه)
-DRAG_SPEED = 0.008   # حساسیت چرخش با موس
+TILT = 0.45          # Initial viewing tilt angle
+DENSITY = 1.0        # Use 0.6 on slower systems, or 1.4 on stronger hardware
+FORM_TIME = 7.0      # Galaxy formation duration in seconds
+DRAG_SPEED = 0.008   # Mouse drag rotation sensitivity
 BG = (0.012, 0.012, 0.043)
 
 screen = turtle.Screen()
@@ -21,14 +21,13 @@ screen.setup(960, 640)
 screen.bgcolor("#03030b")
 screen.title("Neon Spiral Galaxy")
 screen.tracer(0, 0)
-cv = screen.getcanvas()   # برای سرعت، مستقیم روی canvas کار می‌کنیم (آیتم‌ها فقط جابه‌جا می‌شن)
+cv = screen.getcanvas()   # Work directly on the canvas for speed (items are moved in place)
 
 # (hue_start, hue_span, dust_hue)
-# (hue_start, hue_span, dust_hue)
 PALETTES = [
-    (0.13, 0.55, 0.72),    # ۱. طلایی -> صورتی -> بنفش/آبی
-    (0.94, 0.34, 0.78),    # ۲. سرخابی/رز -> بنفش ارغوانی -> آبی عمیق
-    (0.56, -0.20, 0.64),   # ۳. فیروزه‌ای -> آبی -> بنفش یاسی
+    (0.13, 0.55, 0.72),    # 1. Gold -> pink -> purple/blue
+    (0.94, 0.34, 0.78),    # 2. Magenta/rose -> violet -> deep blue
+    (0.56, -0.20, 0.64),   # 3. Cyan -> blue -> lilac/purple
 ]
 palette_idx = 0
 
@@ -75,7 +74,7 @@ def _png_b64(w, h, rows):
 
 
 def sprite(size, color_fn, alpha_fn):
-    """تصویر گرد با شفافیت واقعی (گرادیان نرم) برای درخشش بدون لبه‌ی تیز"""
+    """Circular image with real alpha (smooth gradient) for soft glow without hard edges"""
     R = size / 2
     rows = []
     for j in range(size):
@@ -102,10 +101,10 @@ def timg(img):
 
 def place(item, x, y, rx, ry=None):
     ry = rx if ry is None else ry
-    cv.coords(item, x - rx, -y - ry, x + rx, -y + ry)   # canvas: محور y برعکسه
+    cv.coords(item, x - rx, -y - ry, x + rx, -y + ry)   # Canvas y-axis is inverted
 
 
-# ---------------------------------------------------------------- 3D view (ماتریس چرخش)
+# ---------------------------------------------------------------- 3D view (rotation matrices)
 def matmul(A, B):
     return [[sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 
@@ -126,7 +125,7 @@ def rot_z(a):
 
 
 def initial_view():
-    # همون زاویه‌ی دید قبلی: کمی کج و چرخیده
+    # Same initial viewing angle: slightly tilted and rotated
     return matmul(rot_z(TILT), rot_x(math.acos(0.55)))
 
 
@@ -136,7 +135,7 @@ PERSP = 1800.0
 
 
 def turn(dx, dy):
-    """dx, dy بر حسب پیکسل؛ چرخش حول محورهای صفحه‌ی نمایش"""
+    """dx, dy in pixels; rotate around the display axes"""
     R = matmul(rot_x(dy * DRAG_SPEED), rot_y(dx * DRAG_SPEED))
     VIEW["M"] = matmul(R, VIEW["M"])
 
@@ -165,7 +164,7 @@ def build():
     arm_n = int(300 * DENSITY)
     num_arms = 4
 
-    # --- ستاره‌های پس‌زمینه
+    # --- Background stars
     for _ in range(int(170 * DENSITY)):
         x, y = random.randint(-470, 470), random.randint(-310, 310)
         tint = hsv(random.choice([0.6, 0.62, 0.08, 0.95]), random.uniform(0.05, 0.3), 1.0)
@@ -176,7 +175,7 @@ def build():
         cv.itemconfigure(item, state="normal")
         stars.append([item, tint, base, random.uniform(0, 6.28)])
 
-    # --- غبار نرم (گرادیان شفاف، بدون لبه)
+    # --- Soft dust (transparent gradient, no hard edges)
     NB = 10
 
     def bcol(b, k=0.9):
@@ -195,7 +194,7 @@ def build():
         # [r, a, z, birth, item, visible]
         dust.append([abs(r), a, random.gauss(0, 6), d * 0.6, timg(img), False])
 
-    # --- بازوهای مارپیچی (با کمی ضخامت و انحنا تا از کنار هم قشنگ دیده بشن)
+    # --- Spiral arms (with slight thickness and warp so they look good from side angles)
     recs = []   # [r, a, size, birth, col, item, bucket, z, state]
     for i in range(arm_n):
         d = i / arm_n
@@ -211,14 +210,14 @@ def build():
             z = random.gauss(0, 3 + 5 * d) + 16 * d * d * math.sin(a)
             recs.append([r_n, a_n, size, d, col, None, int(d * (NB - 1)), z, 0])
 
-    # --- هسته‌ی متعادل وسط (ستاره‌های ظریف با گذار نرم به بازوها)
+    # --- Balanced central bulge (fine stars blending smoothly into the arms)
     for _ in range(int(150 * DENSITY)):
         r = abs(random.gauss(0, 24))
         a = random.uniform(0, 6.28)
         col = mix(hsv(hue_start - 0.01, 0.56, 0.9), (0.94, 0.92, 0.88), random.uniform(0.0, 0.3))
         recs.append([r, a, random.uniform(1.2, 2.4), 0.0, col, None, 0, random.gauss(0, 14), 0])
 
-    # هاله‌ها زیر نقطه‌ها
+    # Halos beneath points
     for p in recs:
         if p[2] >= 2.4 and random.random() < 0.35:
             halos.append([p, timg(halo_imgs[p[6]])])
@@ -226,13 +225,13 @@ def build():
         p[5] = oval(p[4])
         pts.append(p)
 
-    # --- اکلیل‌ها/درخشش‌های ریز و متعادل وسط   [r, a, size, birth, item, phase, z]
+    # --- Subtle central sparkles   [r, a, size, birth, item, phase, z]
     for _ in range(int(24 * DENSITY)):
         sparks.append([abs(random.gauss(0, 42)), random.uniform(0, 6.28),
                        random.uniform(1.5, 2.7), random.uniform(0.25, 0.9),
                        oval((0.95, 0.92, 0.82)), random.uniform(0, 6.28), random.gauss(0, 10)])
 
-    # --- مرکز: هاله‌ی لطیف و هماهنگ با رنگ غالب پالت
+    # --- Core: soft halo matched to the active palette
     warm = mix(hsv(hue_start, 0.75, 0.95), (0.98, 0.95, 0.90), 0.45)
     imgs = []
     for n in range(1, 11):
@@ -249,7 +248,7 @@ def build():
 def update(prog, dt):
     global frame
     frame += 1
-    unwind = (1 - ease_io(prog)) * 1.3   # در ابتدا کهکشان می‌چرخه و کم‌کم باز می‌شه
+    unwind = (1 - ease_io(prog)) * 1.3   # Galaxy spins and gradually unwinds at first
 
     M = VIEW["M"]
     zoom = VIEW["zoom"]
@@ -261,7 +260,7 @@ def update(prog, dt):
         r *= e
         ang = a + rot + unwind
         x, y, z = r * math.cos(ang), r * math.sin(ang), z * e
-        f = zoom * PERSP / (PERSP - (m20 * x + m21 * y + m22 * z))   # پرسپکتیو ملایم
+        f = zoom * PERSP / (PERSP - (m20 * x + m21 * y + m22 * z))   # Gentle perspective
         return (m00 * x + m01 * y + m02 * z) * f, (m10 * x + m11 * y + m12 * z) * f, f
 
     for p in dust:
@@ -308,13 +307,13 @@ def update(prog, dt):
         place(s[4], x, y, (s[2] * 0.5 * pulse * local + 0.25) * f)
         cv.itemconfigure(s[4], state="normal")
 
-    # چشمک ستاره‌های پس‌زمینه
+    # Background star twinkle
     if frame % 3 == 0:
         for st in stars:
             b = st[2] * (0.72 + 0.28 * math.sin(phase * 2.0 + st[3]))
             cv.itemconfigure(st[0], fill=hexc(mix(BG, st[1], b)))
 
-    # مرکز نورانی (همیشه وسط می‌مونه؛ با زوم هم‌اندازه می‌شه)
+    # Glowing core (stays centered; scales with zoom)
     sc = ease_io(clamp((prog - 0.2) / 0.6))
     idx = min(9, int(sc * 10))
     if sc > 0 and idx != CORE["idx"]:
@@ -331,7 +330,7 @@ def loop():
     rot += dt * 0.16
     phase += dt * 2.0
 
-    # لختی بعد از رها کردن موس + زوم نرم
+    # Inertia after releasing the mouse + smooth zoom
     if not VIEW["drag"] and (abs(VIEW["vx"]) > 0.03 or abs(VIEW["vy"]) > 0.03):
         turn(VIEW["vx"], VIEW["vy"])
         VIEW["vx"] *= 0.93
